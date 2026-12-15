@@ -103,7 +103,6 @@ class SettingsManager(QObject):
         if "font_size" in data:
             mw._terminal_font_size = max(8, min(24, int(data["font_size"])))
             mw._apply_terminal_font()
-            mw._font_size_lbl.setText(str(mw._terminal_font_size))
 
         if "scrollback" in data:
             mw._scrollback_limit = max(100, min(50000, int(data["scrollback"])))

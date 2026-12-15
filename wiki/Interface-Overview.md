@@ -9,7 +9,7 @@ across the top and a status bar across the bottom.
 
 | Region | Purpose | More |
 |--------|---------|------|
-| **Connection toolbar** (top) | Transport (Serial / Network / SSH), port or URL, ↻ rescan, baud, Connect, `⋯` options, Share & Join | [Serial Connection](Serial-Connection) |
+| **Connection toolbar** (top) | Transport, port or URL, ↻ rescan, baud, data, flow, Connect, DTR / RTS, Reset ▾, Share & Join | [Serial Connection](Serial-Connection) |
 | **Connection tabs** | One tab per device, `+` adds one; the toolbar, terminal and every tool window follow the active tab | [Multiple Connections](Multiple-Connections) |
 | **Terminal** (centre) | Timestamped, colour-coded RX/TX output, HEX view; `Ctrl+F` searches | [Terminal](Terminal) |
 | **Command input** | Send line, `HEX` toggle, EOL selector, `↑ ↓` history | [Terminal](Terminal#sending-commands) |

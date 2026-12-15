@@ -43,7 +43,7 @@ def test_palette_commands_are_runnable(qapp, tmp_path, monkeypatch):
 
         hex_cmd = next(c for c in cmds if c.title.startswith("HEX view"))
         hex_cmd.run()
-        assert w._chk_hex.isChecked() and w._hex_btn.isChecked()
+        assert w._chk_hex.isChecked()
 
         next(c for c in cmds if c.title == "Graphs").run()
         assert not w._dock_right.isHidden() and w._dock_right.current == "graphs"

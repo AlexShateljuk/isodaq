@@ -10,11 +10,11 @@ Choose the **Modbus** transport and enter the target:
 
 | Target | Meaning |
 |--------|---------|
-| a serial port, e.g. `/dev/ttyUSB0` or `COM5` | Modbus RTU, using the toolbar's **Baud** and `⋯ → Data` |
+| a serial port, e.g. `/dev/ttyUSB0` or `COM5` | Modbus RTU, using the toolbar's **Baud** and **Data** |
 | `tcp://192.168.1.10` | Modbus TCP on port 502 |
 | `tcp://192.168.1.10:1502` | Modbus TCP on another port |
 
-Many RTU devices default to even parity: set `⋯ → Data` to `8E1` if yours does.
+Many RTU devices default to even parity: set **Data** to `8E1` if yours does.
 
 ## The register map
 

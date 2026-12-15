@@ -21,23 +21,25 @@ When the [Log Colorizer](Log-Colorizer) is active, **RX** lines are additionally
 recoloured by log level (INFO green / WARN amber / ERROR red) based on your
 platform's log format.
 
-## Display toggles (`⋯` in the toolbar, or the command palette)
+## Display toggles (above the terminal, by the connection tabs)
 
 | Toggle | Effect |
 |--------|--------|
-| **Timestamp** | Prefix every line with `HH:MM:SS.mmm` (millisecond precision) |
-| **HEX** | Show incoming data as a hex dump — also a one-click **`HEX`** button next to the command box; see [HEX view](#hex-view) |
-| **Autoscroll** | Keep the newest line in view; turns off automatically while you scroll up, and snaps back when re-enabled |
+| **Auto-scroll** | Follow the newest output. Scrolling up (wheel, trackpad, scroll bar, PageUp) pauses it, and a **↓ N new lines** button counts what arrived meanwhile: click it, press **End**, or scroll back to the bottom to follow again. **Home** goes to the oldest kept line |
+| **Time** | Prefix every line with `HH:MM:SS.mmm` (millisecond precision) |
+| **HEX** | Show incoming data as a hex dump; see [HEX view](#hex-view) |
 | **Echo** | Mirror what you send (TX) back into the terminal |
+| **Clear** | Empty the terminal (also **Ctrl+L**, ⌘L on macOS); logging carries on |
+
+They're also in the command palette.
 
 ## Font size & scrollback
 
-- **Font − / +** (under `⋯`, or *Increase / Decrease font size* in the command palette) steps the terminal font between **8 and 24 pt**; the size is
+- **View → Larger text / Smaller text** (**Ctrl+=** / **Ctrl+−**) steps the terminal font between **8 and 24 pt**; the size is
   persisted across sessions and applies to existing text immediately.
 - The scrollback is capped (default **5 000 lines**) so long sessions don't grow
   memory without bound; the oldest lines are trimmed first. The limit is
   configurable in **Preferences**. → [Themes, Modes & Settings](Themes-Modes-and-Settings)
-- **Clear** empties the terminal (it does **not** stop logging).
 
 ## Sending commands
 
@@ -93,8 +95,7 @@ fired the trigger.
 
 ## HEX view
 
-Click **`HEX`** next to the command box (or toggle it from `⋯` / the command
-palette) to show received data as a classic hex dump — for flash dumps, binary
+Tick **HEX** above the terminal (or use the command palette) to show received data as a classic hex dump — for flash dumps, binary
 protocols, or when you suspect non-printable characters:
 
 ![HEX view](https://raw.githubusercontent.com/AlexShateljuk/isodaq/master/docs/images/terminal-hex.png)

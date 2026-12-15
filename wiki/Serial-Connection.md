@@ -11,8 +11,15 @@ connection (the selected [connection tab](Multiple-Connections)).
 | **Port / target** | serial ports · a URL · a saved SSH session | see the transports below |
 | **↻** | — | rescan serial ports, list paired agents' ports, or scan for Bluetooth devices (in SSH mode it becomes **✎** to edit the session) |
 | **Baud** | 9600 … 74880 · 115200 … 921600 · 1000000 · 2000000 — or **type any rate** | must match your firmware; custom rates need driver support (real USB adapters have it, virtual ports often don't) |
+| **Data** | 8N1 · 8E1 · 8O1 · 7N1 | data bits, parity, stop bits |
+| **Flow** | None · RTS/CTS · XON/XOFF | flow control |
 | **Connect** | — | toggles to **Disconnect** once open |
-| **`⋯`** | Data (8N1 · 8E1 · 8O1 · 7N1), Flow (None · RTS/CTS · XON/XOFF), **Lines** (DTR · RTS · BREAK), **Reset** (Board · DTR pulse · Bootloader), **Auto-reconnect**, Timestamp / HEX / Autoscroll / Echo, font size, Clear | set-once options |
+| **DTR / RTS** | on / off | modem-control lines; see [below](#dtr-rts-break-and-resetting-the-board) |
+| **Reset ▾** | Reset board (ESP) · DTR pulse (Arduino) · ESP bootloader · Send BREAK | see [below](#dtr-rts-break-and-resetting-the-board) |
+
+Data, Flow and the lines are greyed out for transports that don't have them (SSH,
+Bluetooth, MQTT). The terminal's view toggles (Auto-scroll, Time, HEX, Echo, Clear)
+are above the terminal; see [Terminal](Terminal).
 
 The toolbar always shows the **active tab's** transport, target and baud;
 switching tabs switches what it shows.
@@ -176,8 +183,8 @@ from source).
 
 ## Connecting
 
-1. Choose the transport and target, and the **Baud** (set framing/flow under `⋯`
-   if your device needs it).
+1. Choose the transport and target, the **Baud**, and **Data** / **Flow** if your
+   device needs something other than 8N1 without flow control.
 2. Click **Connect**.
 3. The status bar turns green and reads `● PORT · BAUD`, the session timer starts,
    and a `Connected: …` line is written to the terminal.
@@ -199,23 +206,23 @@ back**:
 - when it is back the terminal says `Reconnected: … (after N s)` and data flows
   into the same terminal, log and charts.
 
-A disconnect you make yourself never reconnects. Turn the behaviour off under
-`⋯ → Link → Auto-reconnect`; then a lost link shows `● Connection failed` in
+A disconnect you make yourself never reconnects. Turn the behaviour off with
+**Device → Reconnect automatically**; then a lost link shows `● Connection failed` in
 red, a red **✕** in the Devices list and counts under **Errors** until the next
 successful connect.
 
 ### DTR, RTS, BREAK and resetting the board
 
-`⋯ → Lines`:
+On the toolbar:
 
 - **DTR / RTS** — the modem-control lines, applied when connecting and
   immediately when toggled. Both are on by default (the usual driver default).
   Untick one if your board's auto-reset circuit holds it in reset while
   connected.
-- **BREAK** — holds the line in BREAK for 250 ms (some bootloaders and Linux
+- **Reset ▾ → Send BREAK** — holds the line in BREAK for 250 ms (some bootloaders and Linux
   consoles use it as a "magic" key).
 
-`⋯ → Reset` (also in the [command palette](Interface-Overview#command-palette)):
+**Reset ▾** (also in the [command palette](Interface-Overview#command-palette)):
 
 | Button | Sequence | For |
 |--------|----------|-----|

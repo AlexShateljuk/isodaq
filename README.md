@@ -145,7 +145,7 @@ collapse it — so the terminal can take the whole window when you want it to.
 
 | Region | What it does |
 |--------|--------------|
-| **Connection toolbar** (top) | Transport (Serial / Network / SSH), port or URL, baud, Connect, `⋯` options, Share & Join |
+| **Connection toolbar** (top) | Transport, port or URL, baud, data, flow, Connect, DTR / RTS, Reset ▾, Share & Join |
 | **Connection tabs** | One tab per device; `+` adds one. Everything below follows the active tab |
 | **Terminal** (centre) | Timestamped, colour-coded RX/TX, log-level highlighting, **HEX** view; `Ctrl+F` searches |
 | **Command input** | Send line + `HEX` toggle + EOL selector, `↑ ↓` command history |
@@ -187,7 +187,7 @@ window. Two layout modes (**Advanced** / **Simple**), two themes (**Dark** /
   dumps and binary protocols:
 
   ![HEX view](docs/images/terminal-hex.png)
-- Autoscroll toggle with manual override
+- Auto-scroll that pauses while you scroll up, with a **↓ N new lines** button to catch up
 - Echo TX back to terminal
 - Adjustable font size (8 – 24 pt), persisted across sessions
 - Configurable scrollback limit (default 5 000 lines)

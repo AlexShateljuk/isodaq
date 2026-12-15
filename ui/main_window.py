@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer, Qt, pyqtSlot
+from PyQt6.QtCore import QEvent, QTimer, Qt, pyqtSlot
 from PyQt6.QtGui import QAction, QColor, QFont, QIntValidator, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PyQt6.QtWidgets import (
     QApplication,
@@ -38,6 +38,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -213,13 +214,11 @@ class MainWindow(QMainWindow):
         self._agent_url: str = ""             # last-used agent port (agent://host/dev/ttyUSB0)
         self._modbus_target: str = ""         # last-used Modbus device (serial port or tcp://…)
         self._target_kind: str = "Serial"     # transport the target field is showing
-        self._port_options_menu = None        # built lazily by _open_port_options
         self._float_wins: list[_FloatWindow] = []
         self._terminal_font_size: int = 11
         self._scrollback_limit: int = 5000
         self._current_theme: str = "vscode"
         self._right_panel_visible: bool = False   # collapsed by default
-        self._user_scrolling: bool = False
         self._mode: str = "advanced"
         self._signaling_url: str = signaling._DEFAULT_URL
         self._language: str = current_language()   # applied at startup in main.py
@@ -462,6 +461,12 @@ class MainWindow(QMainWindow):
                                    triggered=lambda: self._agents.pair_dialog()))
         device_m.addAction(QAction(tr("Capture raw bytes to file (start / stop)…"), self,
                                    triggered=lambda: self._capture.toggle()))
+        device_m.addSeparator()
+        self._reconnect_action = QAction(tr("Reconnect automatically"), self, checkable=True)
+        self._reconnect_action.setToolTip(tr(
+            "When the link drops (board reset, cable re-plugged, host down), keep retrying "
+            "with the same settings"))
+        device_m.addAction(self._reconnect_action)
 
         view_m = mb.addMenu(tr("View"))
         view_m.addAction(QAction(tr("Command Palette…"), self, shortcut="Ctrl+Shift+P",
@@ -471,6 +476,13 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self._open_palette)
         view_m.addAction(QAction(tr("Find…"), self, shortcut="Ctrl+F",
                                  triggered=self._search.open))
+        view_m.addAction(QAction(tr("Clear terminal"), self, shortcut="Ctrl+L",
+                                 triggered=self._clear_terminal))
+        view_m.addAction(QAction(tr("Larger text"), self, shortcut="Ctrl+=",
+                                 triggered=lambda: self._change_font_size(+1)))
+        QShortcut(QKeySequence("Ctrl++"), self, activated=lambda: self._change_font_size(+1))
+        view_m.addAction(QAction(tr("Smaller text"), self, shortcut="Ctrl+-",
+                                 triggered=lambda: self._change_font_size(-1)))
         view_m.addSeparator()
         self._mode_action = QAction(tr("Simple Mode"), self, checkable=True,
                                     shortcut="Ctrl+Shift+M",
@@ -553,6 +565,17 @@ class MainWindow(QMainWindow):
         add_btn.clicked.connect(self._add_connection)
         lay.addWidget(add_btn)
         lay.addStretch()
+
+        # Terminal view controls, always in view: they're used all the time.
+        for chk in (self._chk_auto, self._chk_ts, self._chk_hex, self._chk_echo):
+            chk.setObjectName("termToggle")
+            lay.addWidget(chk)
+        self._clear_btn = QPushButton(tr("Clear"))
+        self._clear_btn.setObjectName("clearBtn")
+        self._clear_btn.setToolTip(tr("Clear the terminal ({key})").format(
+            key=QKeySequence("Ctrl+L").toString(QKeySequence.SequenceFormat.NativeText)))
+        self._clear_btn.clicked.connect(self._clear_terminal)
+        lay.addWidget(self._clear_btn)
 
         self._add_conn_tab(self._active_conn)
         return bar
@@ -672,8 +695,7 @@ class MainWindow(QMainWindow):
         if self._chk_auto.isChecked():   # show the newest output, not where it was
             if conn.term_pending:
                 self._flush_terminal(conn)
-            sb =self._terminals[conn.id].verticalScrollBar()
-            sb.setValue(sb.maximum())
+            self._jump_to_latest(self._terminals[conn.id])
         # Swap the per-connection right-side panels to this connection's.
         self._chart_stack.setCurrentWidget(conn.chart)
         self._indicator_stack.setCurrentWidget(conn.indicator)
@@ -759,13 +781,85 @@ class MainWindow(QMainWindow):
         term.setObjectName("terminal")
         term.setReadOnly(True)
         term.setFont(QFont("JetBrains Mono", self._terminal_font_size))
-        # Per-terminal scroll tracking (pauses autoscroll while the user drags).
+        # Following new output stops when the user scrolls away from the bottom (wheel,
+        # trackpad, scroll bar, keys) and starts again when they scroll back to it.
+        term.follow = True
+        term.unseen = 0
+        jump = QPushButton(term)
+        jump.setObjectName("jumpBtn")
+        jump.setCursor(Qt.CursorShape.PointingHandCursor)
+        jump.hide()
+        jump.clicked.connect(lambda _=False, t=term: self._jump_to_latest(t))
+        term.jump_btn = jump
         sb = term.verticalScrollBar()
-        sb.sliderPressed.connect(lambda: setattr(self, "_user_scrolling", True))
-        sb.sliderReleased.connect(lambda: setattr(self, "_user_scrolling", False))
+        # actionTriggered is user scrolling only, never our own setValue().
+        sb.actionTriggered.connect(
+            lambda _a, t=term: QTimer.singleShot(0, lambda: self._update_follow(t)))
+        term.installEventFilter(self)
         self._terminals[conn.id] = term
         self._terminal_stack.addWidget(term)
         return term
+
+    # ── Following new output ──────────────────────────────────────────────────
+
+    @staticmethod
+    def _at_bottom(term) -> bool:
+        sb = term.verticalScrollBar()
+        return sb.value() >= sb.maximum() - 4
+
+    def _update_follow(self, term) -> None:
+        """After the user scrolled: follow again only if they are at the bottom."""
+        term.follow = self._at_bottom(term)
+        if term.follow:
+            term.unseen = 0
+        self._show_jump(term)
+
+    def _show_jump(self, term) -> None:
+        btn = term.jump_btn
+        if term.unseen <= 0 or (term.follow and self._chk_auto.isChecked()):
+            btn.hide()
+            return
+        btn.setText(tr("↓ {n} new lines").format(n=f"{term.unseen:,}") if term.unseen > 1
+                    else tr("↓ 1 new line"))
+        btn.adjustSize()
+        vp = term.viewport().geometry()
+        btn.move(vp.right() - btn.width() - 14, vp.bottom() - btn.height() - 10)
+        btn.show()
+        btn.raise_()
+
+    def _jump_to_latest(self, term) -> None:
+        sb = term.verticalScrollBar()
+        sb.setValue(sb.maximum())
+        term.follow = True
+        term.unseen = 0
+        self._show_jump(term)
+
+    def _clear_terminal(self) -> None:
+        conn = self._active_conn
+        conn.term_pending.clear()
+        term = self._terminals[conn.id]
+        term.clear()
+        term.follow, term.unseen = True, 0
+        self._show_jump(term)
+
+    def eventFilter(self, obj, event):           # pylint: disable=invalid-name
+        """Terminal keys that scroll (PageUp, Home, End…) and resizes, which move
+        the "new lines" button."""
+        jump = getattr(obj, "jump_btn", None)
+        if jump is not None:
+            et = event.type()
+            if et == QEvent.Type.KeyPress:
+                if event.key() == Qt.Key.Key_End:          # newest output
+                    self._jump_to_latest(obj)
+                    return True
+                if event.key() == Qt.Key.Key_Home:         # oldest kept line
+                    obj.verticalScrollBar().setValue(0)
+                    self._update_follow(obj)
+                    return True
+                QTimer.singleShot(0, lambda t=obj: self._update_follow(t))
+            elif et == QEvent.Type.Resize and jump.isVisible():
+                QTimer.singleShot(0, lambda t=obj: self._show_jump(t))
+        return super().eventFilter(obj, event)
 
     def _build_port_bar(self) -> QWidget:
         """Single compact connection toolbar (IDE-style, ~30px).
@@ -824,18 +918,47 @@ class MainWindow(QMainWindow):
         self._baud_combo.setToolTip(tr("Baud rate — pick one or type any rate"))
         lay.addWidget(self._baud_combo)
 
+        # Framing and flow control, inline: one click, no popover.
+        self._data_combo = QComboBox()
+        self._data_combo.addItems(["8N1", "8E1", "8O1", "7N1"])
+        self._data_combo.setFixedWidth(80)
+        self._data_combo.setToolTip(tr("Data bits, parity, stop bits"))
+        lay.addWidget(self._data_combo)
+        self._flow_combo = QComboBox()
+        self._flow_combo.addItems(["None", "RTS/CTS", "XON/XOFF"])
+        self._flow_combo.setFixedWidth(96)
+        self._flow_combo.setToolTip(tr("Flow control"))
+        lay.addWidget(self._flow_combo)
+
         self._conn_btn = QPushButton(tr("Connect"))
         self._conn_btn.setObjectName("connectBtn")
         self._conn_btn.setFixedWidth(104)
         self._conn_btn.clicked.connect(self._serial.toggle_connection)
         lay.addWidget(self._conn_btn)
 
-        self._more_btn = QPushButton("⋯")
-        self._more_btn.setObjectName("moreBtn")
-        self._more_btn.setFixedWidth(26)
-        self._more_btn.setToolTip(tr("Port options and terminal view settings"))
-        self._more_btn.clicked.connect(self._open_port_options)
-        lay.addWidget(self._more_btn)
+        # Modem-control lines (CMP2), asserted by default as pyserial does, and the
+        # reset sequences: used all the time with dev boards, so always in view.
+        self._chk_dtr = QCheckBox("DTR"); self._chk_dtr.setChecked(True)
+        self._chk_rts = QCheckBox("RTS"); self._chk_rts.setChecked(True)
+        self._chk_dtr.setToolTip(tr("Data Terminal Ready — applied on connect and when toggled"))
+        self._chk_rts.setToolTip(tr("Request To Send — applied on connect and when toggled"))
+        self._chk_dtr.toggled.connect(lambda on: self._serial.set_line("dtr", on))
+        self._chk_rts.toggled.connect(lambda on: self._serial.set_line("rts", on))
+        lay.addSpacing(4)
+        lay.addWidget(self._chk_dtr)
+        lay.addWidget(self._chk_rts)
+        self._reset_btn = QPushButton(tr("Reset") + " ▾")
+        self._reset_btn.setObjectName("resetBtn")
+        self._reset_btn.setToolTip(tr("Reset the board, enter its bootloader, or send BREAK"))
+        reset_menu = QMenu(self._reset_btn)
+        for text, kind in ((tr("Reset board (RTS → EN, ESP32/ESP8266)"), "esp"),
+                           (tr("Reset board (DTR pulse, Arduino)"), "dtr"),
+                           (tr("Enter ESP bootloader"), "esp_boot")):
+            reset_menu.addAction(text, lambda k=kind: self._serial.reset_board(k))
+        reset_menu.addSeparator()
+        reset_menu.addAction(tr("Send BREAK (250 ms)"), lambda: self._serial.send_break())
+        self._reset_btn.setMenu(reset_menu)
+        lay.addWidget(self._reset_btn)
 
         lay.addStretch()
 
@@ -858,134 +981,26 @@ class MainWindow(QMainWindow):
         self._panel_toggle_btn.clicked.connect(self._toggle_right_panel)
         lay.addWidget(self._panel_toggle_btn)
 
-        # ── Widgets that moved into the ⋯ popover ────────────────────────────
-        # Created here (not in the popover) so they exist for the whole window
-        # lifetime; the popover only re-parents them when it opens.
-        self._data_combo = QComboBox()
-        self._data_combo.addItems(["8N1", "8E1", "8O1", "7N1"])
-        self._flow_combo = QComboBox()
-        self._flow_combo.addItems(["None", "RTS/CTS", "XON/XOFF"])
-        self._chk_ts   = QCheckBox(tr("Timestamp")); self._chk_ts.setChecked(True)
+        # Terminal view toggles: shown on the connection tab row (_build_conn_bar).
+        self._chk_auto = QCheckBox(tr("Auto-scroll")); self._chk_auto.setChecked(True)
+        self._chk_auto.setToolTip(tr(
+            "Follow new output. Scrolling up pauses it until you scroll back down"))
+        self._chk_ts   = QCheckBox(tr("Time")); self._chk_ts.setChecked(True)
+        self._chk_ts.setToolTip(tr("Show a timestamp on each line"))
         self._chk_hex  = QCheckBox("HEX")
-        self._chk_auto = QCheckBox(tr("Autoscroll")); self._chk_auto.setChecked(True)
-        self._chk_echo = QCheckBox(tr("Echo"));       self._chk_echo.setChecked(True)
-        # Modem-control lines (CMP2). Asserted is pyserial's default on open.
-        self._chk_dtr = QCheckBox("DTR"); self._chk_dtr.setChecked(True)
-        self._chk_rts = QCheckBox("RTS"); self._chk_rts.setChecked(True)
-        self._chk_dtr.setToolTip(tr("Data Terminal Ready — applied on connect and when toggled"))
-        self._chk_rts.setToolTip(tr("Request To Send — applied on connect and when toggled"))
-        self._chk_dtr.toggled.connect(lambda on: self._serial.set_line("dtr", on))
-        self._chk_rts.toggled.connect(lambda on: self._serial.set_line("rts", on))
+        self._chk_hex.setToolTip(tr("Show received data as a hex dump (offset · bytes · ASCII)"))
+        self._chk_echo = QCheckBox(tr("Echo")); self._chk_echo.setChecked(True)
+        self._chk_echo.setToolTip(tr("Show what you send in the terminal"))
+        # Set once and rarely changed: lives in the Device menu (no widget shown).
         self._chk_reconnect = QCheckBox(tr("Auto-reconnect"))
         self._chk_reconnect.setChecked(True)
-        self._chk_reconnect.setToolTip(tr(
-            "When the link drops (board reset, cable re-plugged, host down), "
-            "keep retrying with the same settings"))
-        self._font_size_lbl = QLabel(str(self._terminal_font_size))
-        self._font_size_lbl.setFixedWidth(20)
-        self._font_size_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._font_size_lbl.setObjectName("dimLabelMono")
+        self._chk_reconnect.toggled.connect(self._reconnect_action.setChecked)
+        self._reconnect_action.toggled.connect(self._chk_reconnect.setChecked)
+        self._reconnect_action.setChecked(True)
 
         # Wire transport switching last (all widgets now exist).
         self._transport_combo.currentTextChanged.connect(self._on_transport_changed)
         return bar
-
-    def _open_port_options(self) -> None:
-        """Popover under ⋯ holding the set-once port options and view toggles.
-
-        Built once and reused: a QWidgetAction owns its default widget, so a
-        throwaway menu would destroy the combos/checkboxes that the rest of the
-        app reads."""
-        from PyQt6.QtWidgets import QGridLayout, QMenu, QWidgetAction
-
-        if getattr(self, "_port_options_menu", None) is not None:
-            self._port_options_menu.exec(self._more_btn.mapToGlobal(
-                self._more_btn.rect().bottomLeft()))
-            return
-
-        menu = QMenu(self)
-        self._port_options_menu = menu
-        panel = QWidget()
-        grid = QGridLayout(panel)
-        grid.setContentsMargins(12, 10, 12, 10)
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(8)
-
-        grid.addWidget(self._lbl(tr("Data"), dim=True), 0, 0)
-        grid.addWidget(self._data_combo, 0, 1)
-        grid.addWidget(self._lbl(tr("Flow"), dim=True), 1, 0)
-        grid.addWidget(self._flow_combo, 1, 1)
-
-        # Lines: DTR / RTS / BREAK and the reset sequences (CMP2).
-        grid.addWidget(self._lbl(tr("Lines"), dim=True), 2, 0)
-        lines_row = QHBoxLayout()
-        lines_row.setSpacing(8)
-        lines_row.addWidget(self._chk_dtr)
-        lines_row.addWidget(self._chk_rts)
-        brk = QPushButton("BREAK")
-        brk.setFixedHeight(22)
-        brk.setToolTip(tr("Send a 250 ms BREAK"))
-        brk.clicked.connect(lambda: self._serial.send_break())
-        lines_row.addWidget(brk)
-        lines_row.addStretch()
-        grid.addLayout(lines_row, 2, 1)
-
-        grid.addWidget(self._lbl(tr("Reset"), dim=True), 3, 0)
-        reset_row = QHBoxLayout()
-        reset_row.setSpacing(6)
-        for text, kind, tip in (
-                (tr("Board"), "esp", tr("Pulse RTS → EN (ESP32/ESP8266 dev boards)")),
-                (tr("DTR pulse"), "dtr", tr("Drop DTR for 100 ms (Arduino Uno/Nano/Mega)")),
-                (tr("Bootloader"), "esp_boot",
-                 tr("ESP ROM bootloader: hold GPIO0 low (DTR) while resetting (RTS)"))):
-            b = QPushButton(text)
-            b.setFixedHeight(22)
-            b.setToolTip(tip)
-            b.clicked.connect(lambda _=False, k=kind: (menu.close(), self._serial.reset_board(k)))
-            reset_row.addWidget(b)
-        reset_row.addStretch()
-        grid.addLayout(reset_row, 3, 1)
-        grid.addWidget(self._lbl(tr("Link"), dim=True), 4, 0)
-        grid.addWidget(self._chk_reconnect, 4, 1)
-
-        grid.addWidget(self._hline(), 5, 0, 1, 2)
-
-        grid.addWidget(self._chk_ts,   6, 0)
-        grid.addWidget(self._chk_hex,  6, 1)
-        grid.addWidget(self._chk_auto, 7, 0)
-        grid.addWidget(self._chk_echo, 7, 1)
-
-        grid.addWidget(self._hline(), 8, 0, 1, 2)
-
-        font_row = QHBoxLayout()
-        font_row.setSpacing(4)
-        font_row.addWidget(self._lbl(tr("Font"), dim=True))
-        font_dec = QPushButton("−")
-        font_dec.setFixedSize(22, 22)
-        font_dec.setStyleSheet("padding:0;")
-        font_dec.setToolTip(tr("Decrease terminal font size"))
-        font_dec.clicked.connect(lambda: self._change_font_size(-1))
-        font_row.addWidget(font_dec)
-        font_row.addWidget(self._font_size_lbl)
-        font_inc = QPushButton("+")
-        font_inc.setFixedSize(22, 22)
-        font_inc.setStyleSheet("padding:0;")
-        font_inc.setToolTip(tr("Increase terminal font size"))
-        font_inc.clicked.connect(lambda: self._change_font_size(+1))
-        font_row.addWidget(font_inc)
-        font_row.addStretch()
-        clr = QPushButton(tr("Clear"))
-        clr.setFixedHeight(22)
-        clr.clicked.connect(lambda: (self._active_conn.term_pending.clear(),
-                                     self._terminal.clear(), menu.close()))
-        font_row.addWidget(clr)
-        grid.addLayout(font_row, 9, 0, 1, 2)
-
-        act = QWidgetAction(menu)
-        act.setDefaultWidget(panel)
-        menu.addAction(act)
-        menu.exec(self._more_btn.mapToGlobal(
-            self._more_btn.rect().bottomLeft()))
 
     @staticmethod
     def _hline() -> QWidget:
@@ -1014,6 +1029,12 @@ class MainWindow(QMainWindow):
         self._target_kind = kind
         # Baud means nothing to these.
         self._baud_combo.setEnabled(kind not in ("BLE", "MQTT", "SSH"))
+        # Framing, flow and modem lines only exist on serial-like links.
+        serial_like = kind in ("Serial", "Network", "Agent")
+        self._data_combo.setEnabled(serial_like or kind == "Modbus")
+        self._flow_combo.setEnabled(serial_like)
+        for w in (self._chk_dtr, self._chk_rts, self._reset_btn):
+            w.setEnabled(serial_like)
 
         if kind == "Network":
             combo.setEditable(True)
@@ -1132,15 +1153,6 @@ class MainWindow(QMainWindow):
         self._cmd_edit.installEventFilter(self._serial)
         self._cmd_edit.returnPressed.connect(self._serial.send_command)
         cr.addWidget(self._cmd_edit)
-        # One-click HEX view (mirrors the HEX option in the ⋯ popover).
-        self._hex_btn = QPushButton("HEX")
-        self._hex_btn.setObjectName("hexToggle")
-        self._hex_btn.setCheckable(True)
-        self._hex_btn.setFixedWidth(44)
-        self._hex_btn.setToolTip(tr("Show received data as a hex dump (offset · bytes · ASCII)"))
-        self._hex_btn.toggled.connect(self._chk_hex.setChecked)
-        self._chk_hex.toggled.connect(self._hex_btn.setChecked)
-        cr.addWidget(self._hex_btn)
         self._eol_combo = QComboBox()
         self._eol_combo.addItems(["\\r\\n","\\n","\\r","None"])
         self._eol_combo.setFixedWidth(66)
@@ -1579,13 +1591,12 @@ class MainWindow(QMainWindow):
             Command(f"RTS  ({on_off(self._chk_rts)})", tr("Device"), self._chk_rts.toggle),
             Command(f"{tr('Auto-reconnect')}  ({on_off(self._chk_reconnect)})", tr("Connection"),
                     self._chk_reconnect.toggle),
-            Command(tr("Clear terminal"), tr("Terminal"),
-                    lambda: (self._active_conn.term_pending.clear(), self._terminal.clear())),
+            Command(tr("Clear terminal"), tr("Terminal"), self._clear_terminal),
             Command(f"{tr('HEX view')}  ({on_off(self._chk_hex)})", tr("Terminal"),
                     self._chk_hex.toggle),
             Command(f"{tr('Timestamps')}  ({on_off(self._chk_ts)})", tr("Terminal"),
                     self._chk_ts.toggle),
-            Command(f"{tr('Autoscroll')}  ({on_off(self._chk_auto)})", tr("Terminal"),
+            Command(f"{tr('Auto-scroll')}  ({on_off(self._chk_auto)})", tr("Terminal"),
                     self._chk_auto.toggle),
             Command(f"{tr('Echo sent commands')}  ({on_off(self._chk_echo)})", tr("Terminal"),
                     self._chk_echo.toggle),
@@ -1886,8 +1897,9 @@ class MainWindow(QMainWindow):
 
     def _on_autoscroll_toggled(self, state: int) -> None:
         if state:
-            sb = self._terminal.verticalScrollBar()
-            sb.setValue(sb.maximum())
+            self._jump_to_latest(self._terminal)
+        else:
+            self._show_jump(self._terminal)
 
     def _apply_right_panel(self) -> None:
         """Sync the data-side tool windows with the toggle + mode.
@@ -1929,7 +1941,6 @@ class MainWindow(QMainWindow):
         """
         self._terminal_font_size = max(8, min(24, self._terminal_font_size + delta))
         self._apply_terminal_font()
-        self._font_size_lbl.setText(str(self._terminal_font_size))
 
     def _apply_terminal_font(self) -> None:
         """Apply the current font size to every connection's terminal."""
@@ -2078,10 +2089,14 @@ class MainWindow(QMainWindow):
                              excess + self._scrollback_limit // 10)
             cur.removeSelectedText()
 
-        # Autoscroll only the visible (active) terminal.
-        if conn is self._active_conn and self._chk_auto.isChecked() and not self._user_scrolling:
+        # Autoscroll only the visible (active) terminal, and only while following.
+        if conn is self._active_conn and self._chk_auto.isChecked() and term.follow:
             sb = term.verticalScrollBar()
             sb.setValue(sb.maximum())
+        elif pending:
+            term.unseen += len(pending)
+            if conn is self._active_conn:
+                self._show_jump(term)
 
     # ═════════════════════════════════════════════════════════════════════════
     # Timers

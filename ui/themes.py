@@ -40,7 +40,7 @@ _PALETTES: dict[str, dict[str, str]] = {
         "splitter_h": "rgba(78,201,176,.3)",
         "arrow_dim":  "#858585",
         "arrow_h":    "#4ec9b0",
-        "scrollbar":  "#424242",
+        "scrollbar":  "#565656",
         "grid":       "rgba(255,255,255,.05)",
     },
     "light": {
@@ -65,7 +65,7 @@ _PALETTES: dict[str, dict[str, str]] = {
         "splitter_h": "rgba(15,163,113,.30)",
         "arrow_dim":  "#5a6380",
         "arrow_h":    "#0fa371",
-        "scrollbar":  "#c8cbd8",
+        "scrollbar":  "#b3b7c7",
         "grid":       "rgba(0,0,0,.06)",
     },
 }
@@ -241,11 +241,25 @@ QPushButton#addConnBtn:hover {{ color: {c['accent']}; border-color: {c['accent']
 /* Compact connection toolbar (one row) */
 QWidget#portBar {{ background: {c['bg2']}; border-bottom: 1px solid {c['border2']}; }}
 QWidget#portBar QComboBox, QWidget#portBar QPushButton {{ min-height: 20px; max-height: 22px; }}
-QPushButton#moreBtn {{
+QWidget#portBar QCheckBox {{ color: {c['fg_mid']}; spacing: 4px; }}
+QPushButton#resetBtn {{ padding: 0 8px; }}
+QPushButton#resetBtn::menu-indicator {{ width: 0; image: none; }}
+
+/* Terminal view toggles + Clear, on the connection tab row */
+QCheckBox#termToggle {{ color: {c['fg_mid']}; spacing: 4px; margin-left: 6px; }}
+QCheckBox#termToggle:checked {{ color: {c['fg']}; }}
+QPushButton#clearBtn {{
     background: transparent; border: 1px solid {c['border']}; border-radius: 3px;
-    color: {c['fg_mid']}; font-size: 14px; padding: 0;
+    color: {c['fg_mid']}; padding: 1px 10px; margin-left: 8px; min-height: 18px;
 }}
-QPushButton#moreBtn:hover {{ color: {c['accent']}; border-color: {c['accent_brd']}; }}
+QPushButton#clearBtn:hover {{ color: {c['accent']}; border-color: {c['accent_brd']}; }}
+
+/* "↓ N new lines": shown over the terminal while it isn't following */
+QPushButton#jumpBtn {{
+    background: {c['accent']}; color: {c['bg']}; border: none; border-radius: 11px;
+    padding: 3px 12px; font-weight: 600;
+}}
+
 QFrame#sep {{ border: none; border-top: 1px solid {c['border']}; max-height: 1px; }}
 
 /* ── Tool windows: edge stripes + docks (IntelliJ pattern) ───────────── */
@@ -338,16 +352,28 @@ QPushButton#deviceRow:hover {{ background: {c['bg3']}; }}
 QPushButton#deviceRow:checked {{ background: {c['accent_bg']}; }}
 
 /* ── Scrollbars ─────────────────────────────────────────── */
-QScrollBar:vertical {{ background: transparent; width: 6px; margin: 2px; }}
+/* Scroll bars: wide enough to grab (an 8 px handle in a 12 px bar), brighter on
+   hover and while dragged, with a faint track on hover. */
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 0; }}
+QScrollBar:vertical:hover {{ background: {c['bg3']}; }}
 QScrollBar::handle:vertical {{
-    background: {c['scrollbar']}; border-radius: 3px; min-height: 24px;
+    background: {c['scrollbar']}; border-radius: 4px; min-height: 36px; margin: 2px;
+}}
+QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed {{
+    background: {c['fg_dim']};
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
-QScrollBar:horizontal {{ background: transparent; height: 6px; margin: 2px; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
+QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0; }}
+QScrollBar:horizontal:hover {{ background: {c['bg3']}; }}
 QScrollBar::handle:horizontal {{
-    background: {c['scrollbar']}; border-radius: 3px; min-width: 24px;
+    background: {c['scrollbar']}; border-radius: 4px; min-width: 36px; margin: 2px;
+}}
+QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed {{
+    background: {c['fg_dim']};
 }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0px; }}
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: none; }}
 QScrollArea {{ border: none; background: transparent; }}
 QProgressBar {{ border: none; border-radius: 3px; background: {c['bg4']}; }}
 QProgressBar::chunk {{ border-radius: 3px; background: {c['accent']}; }}

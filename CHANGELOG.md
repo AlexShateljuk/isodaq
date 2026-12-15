@@ -114,7 +114,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (10 s … 15 min, All), buffer size (2k – 500k points per channel), **Pause**
   (freeze the view while data keeps recording; pan/zoom freely) and **Y lock**.
 
+
 ### Changed
+- **No more `⋯` options popup.** Auto-scroll, Time, HEX, Echo and **Clear** are always
+  shown above the terminal, and Data, Flow, DTR, RTS and a **Reset ▾** menu (board
+  reset, bootloader, BREAK) are on the toolbar. Clear is also **Ctrl+L**; font size is
+  View → Larger / Smaller text (**Ctrl+=** / **Ctrl+−**); auto-reconnect is
+  Device → Reconnect automatically.
+- **Auto-scroll pauses when you scroll up** with the wheel, trackpad, scroll bar or
+  keys, instead of pulling you back to the bottom on every new line. A **↓ N new
+  lines** button counts what arrived; click it, press End or scroll down to follow
+  again.
+- **Wider scroll bars**, easier to grab: an 8 px handle (was 2 px) that brightens on
+  hover.
 - The RX counter now counts bytes on the wire, including line endings, rather than the text
   shown.
 

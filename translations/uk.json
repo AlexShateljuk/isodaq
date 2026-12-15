@@ -426,5 +426,20 @@
   "Installed isodaq-agent on {host} and paired. Fingerprint {fp}": "isodaq-agent встановлено на {host} і спарено. Відбиток {fp}",
   "Serial ports on other computers, through isodaq-agent. Set up a Raspberry Pi installs it over SSH and pairs. Then pick the Agent transport and press ↻ to list the ports.": "Послідовні порти на інших комп'ютерах через isodaq-agent. «Налаштувати Raspberry Pi» встановлює його через SSH і спарює. Потім виберіть транспорт Agent і натисніть ↻, щоб побачити порти.",
   "This is the first SSH connection to {host}. Its {kind} key is:\n\n{fp}\n\nConnect if you trust this network. To be sure, compare it on that machine with:\n{check}": "Це перше SSH-підключення до {host}. Його ключ {kind}:\n\n{fp}\n\nПідключайтеся, якщо довіряєте цій мережі. Щоб переконатися, порівняйте на тій машині командою:\n{check}",
-  "Not connected: the SSH host key wasn't accepted.": "Не підключено: SSH-ключ хоста не прийнято."
+  "Not connected: the SSH host key wasn't accepted.": "Не підключено: SSH-ключ хоста не прийнято.",
+  "Data bits, parity, stop bits": "Біти даних, парність, стоп-біти",
+  "Flow control": "Керування потоком",
+  "Reset the board, enter its bootloader, or send BREAK": "Скинути плату, увійти в її завантажувач або надіслати BREAK",
+  "Send BREAK (250 ms)": "Надіслати BREAK (250 мс)",
+  "Auto-scroll": "Автопрокрутка",
+  "Follow new output. Scrolling up pauses it until you scroll back down": "Стежити за новим виводом. Прокрутка вгору призупиняє це, доки не прокрутите донизу",
+  "Time": "Час",
+  "Show a timestamp on each line": "Показувати час у кожному рядку",
+  "Show what you send in the terminal": "Показувати в терміналі те, що ви надсилаєте",
+  "Reconnect automatically": "Перепідключатися автоматично",
+  "Larger text": "Більший текст",
+  "Smaller text": "Менший текст",
+  "Clear the terminal ({key})": "Очистити термінал ({key})",
+  "↓ {n} new lines": "↓ нових рядків: {n}",
+  "↓ 1 new line": "↓ 1 новий рядок"
 }
