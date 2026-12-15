@@ -146,6 +146,6 @@ if sys.platform == "darwin":
             # macOS kills an app that touches Bluetooth without this.
             "NSBluetoothAlwaysUsageDescription":
                 "IsoDAQ Studio connects to the Bluetooth serial devices you choose.",
-            "CFBundleShortVersionString": "0.4.0",
+            "CFBundleShortVersionString": "0.5.0",
         },
     )
