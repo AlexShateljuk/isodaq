@@ -28,7 +28,7 @@ from PyQt6.QtWidgets import (
 )
 
 import ui.main_window as _win   # for theme-updated colour globals (runtime access only)
-from core import agent_client
+from core import agent_client, ssh_hosts
 from core.agent_client import AgentError, TrustStore, make_url, split_address
 from core.i18n import tr
 from isodaq_agent import protocol
@@ -462,9 +462,8 @@ class SetupDialog(QDialog):
             answer = QMessageBox.question(self, tr("New SSH host"), tr(
                 "This is the first SSH connection to {host}. Its {kind} key is:\n\n{fp}\n\n"
                 "Continue if you trust this network. To be sure, compare it on the Pi with:\n"
-                "ssh-keygen -lf /etc/ssh/ssh_host_{short}_key.pub").format(
-                host=err.host, kind=err.key_type, fp=err.fingerprint,
-                short=_key_file(err.key_type)))
+                "{check}").format(host=err.host, kind=err.key_type, fp=err.fingerprint,
+                                  check=ssh_hosts.key_file_hint(err.key_type)))
             if answer == QMessageBox.StandardButton.Yes:
                 self._start(err.fingerprint)
             else:
@@ -479,11 +478,6 @@ class SetupDialog(QDialog):
             host=entry["name"], fp=protocol.show_fingerprint(entry["fingerprint"])),
             _win.C_OK)
         self.accept()
-
-
-def _key_file(key_type: str) -> str:
-    return {"ssh-ed25519": "ed25519", "ssh-rsa": "rsa"}.get(
-        key_type, "ecdsa" if key_type.startswith("ecdsa") else "*")
 
 
 def deploy(params: dict, store: TrustStore, progress) -> dict:

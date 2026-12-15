@@ -42,6 +42,9 @@ class SSHReader(QThread):
     error_occurred = pyqtSignal(str)
     connected      = pyqtSignal(str, int)   # (label, 0)
     disconnected   = pyqtSignal()
+    #: The host isn't known yet (a core.ssh_hosts.UnknownHostKey): ask the user, then
+    #: set ``accept_key`` to its fingerprint and connect again.
+    host_key_unknown = pyqtSignal(object)
 
     shareable = True
 
@@ -59,6 +62,11 @@ class SSHReader(QThread):
         self._password = ""
         self._key_path = ""
         self._command = DEFAULT_COMMAND
+        #: A host key fingerprint the user confirmed (see host_key_unknown).
+        self.accept_key = ""
+        #: Why the last connect failed, when retrying won't help (the host's key
+        #: changed): auto-reconnect gives up instead of trying for ever.
+        self.fatal = ""
 
     # ── Configuration (call before connect) ───────────────────────────────────
 
@@ -85,6 +93,7 @@ class SSHReader(QThread):
             return "No SSH host set"
         self._disconnected_emitted = False
         self.lost = False
+        self.fatal = ""
         self._running = True
         self.start()   # handshake + read loop run in run()
         return None
@@ -119,8 +128,10 @@ class SSHReader(QThread):
             self._finish_abnormal()
             return
 
+        from core import ssh_hosts
         client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        # Known keys must match; an unknown host is asked about (host_key_unknown).
+        ssh_hosts.prepare(client, self._host, self._port, self.accept_key)
         try:
             kwargs = dict(
                 hostname=self._host,
@@ -135,6 +146,23 @@ class SSHReader(QThread):
             if self._key_path:
                 kwargs["key_filename"] = self._key_path
             client.connect(**kwargs)
+        except ssh_hosts.UnknownHostKey as e:
+            try:
+                client.close()
+            except Exception:
+                pass
+            self.host_key_unknown.emit(e)
+            self._finish_abnormal()
+            return
+        except paramiko.BadHostKeyException as e:
+            self.fatal = ssh_hosts.changed_message(self._host, e.key)
+            self.error_occurred.emit(self.fatal)
+            try:
+                client.close()
+            except Exception:
+                pass
+            self._finish_abnormal()
+            return
         except Exception as e:
             self.error_occurred.emit(f"SSH connect failed: {e}")
             try:

@@ -5,15 +5,13 @@ runs the installer with sudo, and returns the pairing code it prints, so IsoDAQ 
 pair straight away. Qt-free; the transport is a small :class:`Session` so the tests
 can run the real installer locally.
 
-SSH host keys are checked: a key in ``~/.ssh/known_hosts`` must match, and an unknown
-host raises :class:`UnknownHostKey` with its fingerprint for the user to confirm.
+SSH host keys are checked (see :mod:`core.ssh_hosts`): a known key must match, and an
+unknown host raises :class:`UnknownHostKey` with its fingerprint for the user to confirm.
 The sudo password goes to ``sudo -S`` on stdin, inside the SSH connection; it is
 never stored.
 """
 from __future__ import annotations
 
-import base64
-import hashlib
 import re
 import shlex
 import socket
@@ -21,6 +19,8 @@ import sys
 import time
 from pathlib import Path
 
+from core import ssh_hosts
+from core.ssh_hosts import UnknownHostKey, key_fingerprint  # noqa: F401  (re-exported)
 from isodaq_agent import protocol
 
 REMOTE_DIR = ".isodaq-agent-setup"
@@ -31,15 +31,6 @@ _NAME = re.compile(r"^[A-Za-z0-9._-]{0,48}$")
 
 class SetupError(Exception):
     """Installing didn't work; the message says why, with the end of the output."""
-
-
-class UnknownHostKey(SetupError):
-    """The SSH host isn't in known_hosts. Confirm *fingerprint*, then try again
-    with ``accept_key=fingerprint``."""
-
-    def __init__(self, host: str, key_type: str, fingerprint: str):
-        super().__init__(f"{host} isn't a known SSH host. Its {key_type} key is {fingerprint}")
-        self.host, self.key_type, self.fingerprint = host, key_type, fingerprint
 
 
 def _source_root() -> Path:
@@ -106,12 +97,6 @@ def install(session, agent_port: int = protocol.DEFAULT_PORT, name: str = "",
 
 # ── SSH ───────────────────────────────────────────────────────────────────────
 
-def key_fingerprint(key) -> str:
-    """OpenSSH's form: ``SHA256:…``."""
-    digest = hashlib.sha256(key.asbytes()).digest()
-    return "SHA256:" + base64.b64encode(digest).decode().rstrip("=")
-
-
 class SSHSession:
     """A :class:`Session` over paramiko, with host keys checked."""
 
@@ -119,19 +104,8 @@ class SSHSession:
                  key_path: str = "", accept_key: str = "", timeout: float = 15.0):
         import paramiko
 
-        class _Policy(paramiko.MissingHostKeyPolicy):
-            def missing_host_key(self, client, hostname, key):
-                fp = key_fingerprint(key)
-                if accept_key and fp == accept_key:
-                    return               # the user confirmed this key
-                raise UnknownHostKey(host, key.get_name(), fp)
-
         self._client = paramiko.SSHClient()
-        try:
-            self._client.load_system_host_keys()
-        except (OSError, paramiko.SSHException):
-            pass
-        self._client.set_missing_host_key_policy(_Policy())
+        ssh_hosts.prepare(self._client, host, port, accept_key)
         kwargs = {"hostname": host, "port": port, "username": username or None,
                   "timeout": timeout, "banner_timeout": timeout, "auth_timeout": timeout}
         if key_path:
@@ -143,10 +117,7 @@ class SSHSession:
         except UnknownHostKey:
             raise
         except paramiko.BadHostKeyException as e:
-            raise SetupError(
-                f"{host}'s SSH key doesn't match the one in ~/.ssh/known_hosts (now "
-                f"{key_fingerprint(e.key)}). If the Pi was reinstalled, remove its line "
-                "with: ssh-keygen -R " + host) from None
+            raise SetupError(ssh_hosts.changed_message(host, e.key)) from None
         except paramiko.AuthenticationException:
             raise SetupError(f"{host} refused the user name or password") from None
         except (OSError, paramiko.SSHException) as e:

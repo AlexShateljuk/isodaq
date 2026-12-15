@@ -87,12 +87,37 @@ class SerialController(QObject):
                  "BLE": BLEReader, "MQTT": MQTTReader,
                  "Modbus": ModbusReader}.get(kind, SerialReader)(conn)
             self.wire_reader(conn, r)
+            if kind == "SSH":
+                r.host_key_unknown.connect(
+                    lambda err, c=conn, reader=r: self._confirm_host_key(c, reader, err))
             if kind == "Modbus":
                 r.values_read.connect(conn.modbus.update_values)
                 r.status.connect(conn.modbus.status.setText)
             conn.readers[kind] = r
             self.sync_frames(conn)
         return r
+
+    def _confirm_host_key(self, conn, reader, err) -> None:
+        """First connection to an SSH host: show its key and connect only if the user
+        accepts it (it's then remembered in ~/.isodaq_studio/known_hosts)."""
+        from PyQt6.QtWidgets import QMessageBox
+
+        from core import ssh_hosts
+        mw = self._mw
+        if conn.reconnecting:
+            self.stop_reconnect(conn, quiet=True)
+        answer = QMessageBox.question(mw, tr("New SSH host"), tr(
+            "This is the first SSH connection to {host}. Its {kind} key is:\n\n{fp}\n\n"
+            "Connect if you trust this network. To be sure, compare it on that machine "
+            "with:\n{check}").format(host=err.host, kind=err.key_type, fp=err.fingerprint,
+                                      check=ssh_hosts.key_file_hint(err.key_type)))
+        if answer != QMessageBox.StandardButton.Yes:
+            mw._log("SYS", tr("Not connected: the SSH host key wasn't accepted."), _win.C_SYS,
+                    conn=conn)
+            return
+        reader.accept_key = err.fingerprint
+        reader.wait(2000)                    # the refused attempt's thread has ended
+        reader.connect_port()
 
     def toggle_connection(self) -> None:
         """Connect or disconnect using the selected transport (or stop waiting

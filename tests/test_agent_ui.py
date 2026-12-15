@@ -329,7 +329,7 @@ def test_set_up_asks_about_a_new_ssh_host(qapp, window, monkeypatch):
     def session(host, port, user, password, key_path, accept_key):
         tries.append(accept_key)
         if not accept_key:
-            raise agent_setup.UnknownHostKey(host, "ssh-ed25519", "SHA256:abc")
+            raise agent_setup.UnknownHostKey(host, 22, "ssh-ed25519", "SHA256:abc")
         raise agent_setup.SetupError("stop here")
     monkeypatch.setattr(agent_setup, "SSHSession", session)
     asked = []

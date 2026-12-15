@@ -135,6 +135,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fields in Preferences and the SSH dialog were too narrow on macOS, cutting off the
   signaling URL.
 
+### Security
+- **SSH host keys are checked.** The SSH transport used to accept any host key, so
+  someone on the network could pose as the host and receive the password. Now a known
+  key must match, a new host's key fingerprint is shown to accept, and a changed key is
+  refused.
+
 ## [0.4.0] — 2026-11-01
 
 ### Added

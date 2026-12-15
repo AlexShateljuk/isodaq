@@ -54,6 +54,8 @@ a = Analysis(
     datas=[
         # Ship the pre-generated SVG arrow assets used by themes.py
         (str(ROOT / "ui" / "resources"), "ui/resources"),
+        # Language catalogs (core/i18n.py looks for translations/<code>.json).
+        (str(ROOT / "translations"), "translations"),
         # The agent's source and installer, copied to a Raspberry Pi by
         # Device → Set up a Raspberry Pi (core/agent_setup.py).
         (str(ROOT / "isodaq_agent" / "*.py"), "isodaq_agent"),

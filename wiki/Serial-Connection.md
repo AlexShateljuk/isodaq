@@ -118,6 +118,14 @@ line sends to the remote command's stdin.
   the selected one; right-click a session for **Edit… / Delete**.
 - **Passwords are never written to disk** — you're asked once per run (leave it
   blank to use a key or ssh-agent).
+- **Host keys are checked**, as `ssh` does. A host in `~/.ssh/known_hosts` must have
+  the same key. The first time you connect to a new host, IsoDAQ shows its key
+  fingerprint and asks; once you accept it, it is kept in
+  `~/.isodaq_studio/known_hosts`. To be sure it is the right machine, compare it there
+  with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`. A key that has changed is
+  refused, because that is what someone posing as the host looks like. If the
+  machine was reinstalled, remove the old key: `ssh-keygen -R host`, and its line in
+  `~/.isodaq_studio/known_hosts`.
 - Needs `paramiko` (bundled in the release binaries; `pip install paramiko` when
   running from source).
 

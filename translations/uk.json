@@ -421,8 +421,10 @@
   "Installing (this can take a few minutes the first time)…": "Встановлення (першого разу це може тривати кілька хвилин)…",
   "Pairing…": "Спарювання…",
   "New SSH host": "Новий SSH-хост",
-  "This is the first SSH connection to {host}. Its {kind} key is:\n\n{fp}\n\nContinue if you trust this network. To be sure, compare it on the Pi with:\nssh-keygen -lf /etc/ssh/ssh_host_{short}_key.pub": "Це перше SSH-підключення до {host}. Його ключ {kind}:\n\n{fp}\n\nПродовжуйте, якщо довіряєте цій мережі. Щоб переконатися, порівняйте на Pi командою:\nssh-keygen -lf /etc/ssh/ssh_host_{short}_key.pub",
+  "This is the first SSH connection to {host}. Its {kind} key is:\n\n{fp}\n\nContinue if you trust this network. To be sure, compare it on the Pi with:\n{check}": "Це перше SSH-підключення до {host}. Його ключ {kind}:\n\n{fp}\n\nПродовжуйте, якщо довіряєте цій мережі. Щоб переконатися, порівняйте на Pi командою:\n{check}",
   "Stopped: the SSH host key wasn't accepted.": "Зупинено: SSH-ключ хоста не прийнято.",
   "Installed isodaq-agent on {host} and paired. Fingerprint {fp}": "isodaq-agent встановлено на {host} і спарено. Відбиток {fp}",
-  "Serial ports on other computers, through isodaq-agent. Set up a Raspberry Pi installs it over SSH and pairs. Then pick the Agent transport and press ↻ to list the ports.": "Послідовні порти на інших комп'ютерах через isodaq-agent. «Налаштувати Raspberry Pi» встановлює його через SSH і спарює. Потім виберіть транспорт Agent і натисніть ↻, щоб побачити порти."
+  "Serial ports on other computers, through isodaq-agent. Set up a Raspberry Pi installs it over SSH and pairs. Then pick the Agent transport and press ↻ to list the ports.": "Послідовні порти на інших комп'ютерах через isodaq-agent. «Налаштувати Raspberry Pi» встановлює його через SSH і спарює. Потім виберіть транспорт Agent і натисніть ↻, щоб побачити порти.",
+  "This is the first SSH connection to {host}. Its {kind} key is:\n\n{fp}\n\nConnect if you trust this network. To be sure, compare it on that machine with:\n{check}": "Це перше SSH-підключення до {host}. Його ключ {kind}:\n\n{fp}\n\nПідключайтеся, якщо довіряєте цій мережі. Щоб переконатися, порівняйте на тій машині командою:\n{check}",
+  "Not connected: the SSH host key wasn't accepted.": "Не підключено: SSH-ключ хоста не прийнято."
 }

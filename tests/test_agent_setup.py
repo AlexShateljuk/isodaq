@@ -37,6 +37,13 @@ exec "$@" < /dev/null
 """
 
 
+@pytest.fixture(autouse=True)
+def own_known_hosts(tmp_path, monkeypatch):
+    """Accepted SSH keys go to a test file, never the user's."""
+    from core import ssh_hosts
+    monkeypatch.setattr(ssh_hosts, "known_hosts_path", lambda: tmp_path / "known_hosts")
+
+
 class LocalSession:
     """put_files / run on this machine: *home* is the Pi user's home folder."""
 
@@ -172,4 +179,4 @@ def test_ssh_changed_host_key_is_refused(monkeypatch):
     monkeypatch.setattr(paramiko.SSHClient, "connect", fake_connect)
     with pytest.raises(agent_setup.SetupError) as e:
         agent_setup.SSHSession("lab-pi.local", username="pi")
-    assert "doesn't match" in str(e.value) and "ssh-keygen -R lab-pi.local" in str(e.value)
+    assert "isn't the one seen before" in str(e.value) and "ssh-keygen -R lab-pi.local" in str(e.value)
